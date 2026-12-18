@@ -227,6 +227,18 @@ document.addEventListener('DOMContentLoaded', function () {
           submitBtn.textContent = 'Sending...';
           submitBtn.disabled = true;
         }
+        // FormSubmit takes 30 to 90 seconds to answer (measured 2026-12-17). Post in the
+        // background as a keepalive request, which the browser finishes after the page changes,
+        // and show the thank-you state right away. Old browsers fall back to the normal post.
+        var nextField = contactForm.querySelector('input[name="_next"]');
+        if (window.fetch && window.URLSearchParams && window.FormData && nextField) {
+          try {
+            fetch(contactForm.action, { method: 'POST', body: new URLSearchParams(new FormData(contactForm)),
+                                        mode: 'no-cors', keepalive: true, credentials: 'omit' });
+            e.preventDefault();
+            setTimeout(function () { window.location.href = nextField.value; }, 800);
+          } catch (err) { /* normal post continues */ }
+        }
       }
     });
   }

@@ -23,11 +23,42 @@
     if (GA4_ID) gtag('event', 'phone_click', { lp: page });
   });
 
-  // Form submit attempt (the conversion itself fires on /thank-you/).
+  // Form submit. FormSubmit takes 30 to 90 seconds to answer (measured 2026-12-17), so the
+  // browser does not wait on it: the post goes out as a keepalive request, which the browser
+  // finishes in the background, and the visitor lands on /thank-you/ right away. WhatConverts
+  // reads the form from its own capture-phase listener and a beacon, so it is unaffected.
+  // A photo is too large for a keepalive request; those forms post normally, with a wait message.
+  // The conversion itself fires on /thank-you/.
+  function quickSubmit(form) {
+    if (!window.fetch || !window.URLSearchParams || !window.FormData) return false;
+    var fd = new FormData(form), body = new URLSearchParams(), next = '', hasFile = false;
+    fd.forEach(function (v, k) {
+      if (typeof v !== 'string') { if (v && v.size > 0) hasFile = true; return; }
+      if (k === '_next') next = v;
+      body.append(k, v);
+    });
+    if (hasFile || !next || body.toString().length > 60000) return false;
+    try {
+      fetch(form.action, { method: 'POST', body: body, mode: 'no-cors', keepalive: true,
+                           credentials: 'omit' });
+    } catch (err) { return false; }
+    setTimeout(function () { location.href = next; }, 800);
+    return true;
+  }
   var forms = document.querySelectorAll('form.lp-form');
   for (var i = 0; i < forms.length; i++) {
-    forms[i].addEventListener('submit', function () {
+    forms[i].addEventListener('submit', function (e) {
+      var form = this, btn = form.querySelector('button[type="submit"]');
+      if (form.getAttribute('data-sending')) { e.preventDefault(); return; }
+      form.setAttribute('data-sending', '1');
       window.dataLayer.push({ event: 'form_submit_attempt', lp: page });
+      if (quickSubmit(form)) {
+        e.preventDefault();
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+      } else if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Uploading your photo, this can take a minute...';
+      }
     });
   }
 
